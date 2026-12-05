@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   drift:
+    outputs:
+      theme_issues: ${{ steps.compare.outputs.theme_issues }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +27,7 @@ jobs:
           restore-keys: vscode-color-ids-
 
       - name: Compare packages with current VS Code references
+        id: compare
         shell: bash
         run: |
           set -euo pipefail
@@ -45,9 +48,9 @@ jobs:
           const dirs = fs.readdirSync('themes', { withFileTypes: true })
             .filter((entry) => entry.isDirectory() && fs.existsSync(path.join('themes', entry.name, 'package.json')));
           let warnings = 0;
-          const warn = (message) => {
+          const warn = (message, file) => {
             warnings++;
-            console.log(`::warning::${message}`);
+            console.log(file ? `::warning file=${file}::${message}` : `::warning::${message}`);
           };
           console.log(`VS Code latest stable: ${stable}`);
 
@@ -85,22 +88,31 @@ jobs:
             }
           }
 
-          const allThemeKeys = new Set();
+          const themeIssues = [];
           for (const entry of dirs) {
             const dir = path.join('themes', entry.name);
             const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+            const variants = [];
             for (const contribution of manifest.contributes?.themes ?? []) {
               const theme = JSON.parse(fs.readFileSync(path.join(dir, contribution.path), 'utf8'));
-              Object.keys(theme.colors ?? {}).forEach((key) => allThemeKeys.add(key));
+              const themeKeys = new Set(Object.keys(theme.colors ?? {}));
+              const unused = [...documented].filter((key) => !themeKeys.has(key)).sort();
+              if (unused.length) {
+                const label = contribution.label ?? path.basename(contribution.path);
+                const sample = unused.slice(0, 12).join(', ');
+                const suffix = unused.length > 12 ? ', …' : '';
+                warn(`${manifest.displayName ?? manifest.name} / ${label} leaves ${unused.length} documented VS Code Color IDs unset. Examples: ${sample}${suffix}`, path.posix.join(dir, contribution.path));
+                variants.push({ label, file: contribution.path, count: unused.length, ids: unused });
+              }
+            }
+            if (variants.length) {
+              themeIssues.push({ slug: entry.name, name: manifest.displayName ?? manifest.name, stable, variants });
             }
           }
-          const unassigned = [...documented].filter((key) => !allThemeKeys.has(key));
-          console.log(`Current reference has ${documented.size} color IDs; repository themes define ${allThemeKeys.size}.`);
-          if (unassigned.length) {
-            console.log(`Color IDs not currently assigned by these themes (review when adopting new VS Code colors): ${unassigned.slice(0, 20).join(', ')}${unassigned.length > 20 ? ', …' : ''}`);
-          }
+          console.log(`Compared ${documented.size} documented VS Code Color IDs with each theme contribution.`);
           console.log(`Drift warnings: ${warnings}.`);
           fs.writeFileSync(baselinePath, `${JSON.stringify([...documented].sort(), null, 2)}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `theme_issues=${JSON.stringify(themeIssues)}\n`);
           NODE
 
       - uses: actions/cache/save@v4
@@ -108,3 +120,61 @@ jobs:
         with:
           path: ${{ runner.temp }}/vscode-color-ids.json
           key: vscode-color-ids-${{ github.run_id }}
+
+  issues:
+    needs: drift
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.drift.outputs.theme_issues != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Create or update one issue per theme
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          THEME_ISSUES: ${{ needs.drift.outputs.theme_issues }}
+        run: |
+          node <<'NODE'
+          const { spawnSync } = require('node:child_process');
+          const themes = JSON.parse(process.env.THEME_ISSUES || '[]');
+          if (!themes.length) process.exit(0);
+
+          const runGh = (args) => {
+            const result = spawnSync('gh', args, { encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
+            if (result.error || result.status !== 0) {
+              throw new Error(result.error?.message ?? result.stderr ?? `gh ${args[0]} failed`);
+            }
+            return result.stdout.trim();
+          };
+
+          const openIssues = JSON.parse(runGh(['issue', 'list', '--state', 'all', '--limit', '1000', '--json', 'number,body,state']));
+          for (const theme of themes) {
+            const marker = `<!-- vscode-color-drift:${theme.slug} -->`;
+            const title = `[Theme color drift] ${theme.name}: review unset Color IDs`;
+            const sections = theme.variants.map((variant) => [
+              `### ${variant.label} (${variant.file})`,
+              `Unset documented Color IDs: ${variant.count}`,
+              '',
+              ...variant.ids.map((id) => `- \`${id}\``),
+            ].join('\n'));
+            const body = [
+              marker,
+              `Automated review from the VS Code ${theme.stable} color reference.`,
+              '',
+              'These documented Color IDs are not explicitly set by this theme. VS Code supplies defaults for omitted IDs, so review these as optional coverage choices rather than required fixes.',
+              '',
+              ...sections,
+            ].join('\n');
+            const existing = openIssues.find((issue) => issue.body?.includes(marker));
+            if (existing?.state === 'CLOSED') {
+              console.log(`Leaving closed issue #${existing.number} closed for ${theme.name}.`);
+            } else if (existing) {
+              runGh(['issue', 'edit', String(existing.number), '--body', body, '--repo', process.env.GH_REPO]);
+              console.log(`Updated issue #${existing.number} for ${theme.name}.`);
+            } else {
+              const url = runGh(['issue', 'create', '--title', title, '--body', body, '--repo', process.env.GH_REPO]);
+              console.log(`Created issue for ${theme.name}: ${url}`);
+            }
+          }
+          NODE
