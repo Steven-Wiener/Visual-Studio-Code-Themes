@@ -1,0 +1,108 @@
+name: VS Code compatibility and color drift
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 9 * * 1,4"
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/vscode-color-ids.json
+          key: vscode-color-ids-${{ github.run_id }}
+          restore-keys: vscode-color-ids-
+
+      - name: Compare packages with current VS Code references
+        shell: bash
+        run: |
+          set -euo pipefail
+          stable="$(curl --fail --silent --show-error https://update.code.visualstudio.com/api/releases/stable | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0]))')"
+          docs="$RUNNER_TEMP/theme-color-reference.md"
+          curl --fail --silent --show-error https://raw.githubusercontent.com/microsoft/vscode-docs/main/api/references/theme-color.md -o "$docs"
+          npm exec --yes --package=semver@7 -- semver --help >/dev/null
+
+          node - "$stable" "$docs" <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const stable = process.argv[2];
+          const docsPath = process.argv[3];
+          const baselinePath = path.join(process.env.RUNNER_TEMP, 'vscode-color-ids.json');
+          const docs = fs.readFileSync(docsPath, 'utf8');
+          const documented = new Set([...docs.matchAll(/- `([A-Za-z][A-Za-z0-9.]+)`/g)].map((match) => match[1]));
+          const previous = fs.existsSync(baselinePath) ? new Set(JSON.parse(fs.readFileSync(baselinePath, 'utf8'))) : null;
+          const dirs = fs.readdirSync('themes', { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && fs.existsSync(path.join('themes', entry.name, 'package.json')));
+          let warnings = 0;
+          const warn = (message) => {
+            warnings++;
+            console.log(`::warning::${message}`);
+          };
+          console.log(`VS Code latest stable: ${stable}`);
+
+          if (previous) {
+            const added = [...documented].filter((key) => !previous.has(key));
+            const removed = [...previous].filter((key) => !documented.has(key));
+            if (added.length) warn(`New VS Code color IDs in the current reference: ${added.join(', ')}.`);
+            if (removed.length) warn(`Color IDs removed from the current reference; check theme packages for stale fields: ${removed.join(', ')}.`);
+            if (!added.length && !removed.length) console.log('No color ID changes since the previous drift run.');
+          } else {
+            console.log('No prior color ID snapshot was found; this run initializes the drift baseline.');
+          }
+
+          for (const entry of dirs) {
+            const dir = path.join('themes', entry.name);
+            const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+            const range = manifest.engines?.vscode;
+            if (range) {
+              const { spawnSync } = require('node:child_process');
+              const result = spawnSync('npm', ['exec', '--yes', '--package=semver@7', '--', 'semver', '-r', range, stable], { encoding: 'utf8' });
+              if (result.error || result.status !== 0 || !result.stdout.trim()) {
+                warn(`${manifest.name} declares engines.vscode ${range}, which does not include stable ${stable}.`);
+              } else {
+                console.log(`${manifest.name}: engines.vscode ${range} includes ${stable}.`);
+              }
+            }
+
+            for (const contribution of manifest.contributes?.themes ?? []) {
+              const theme = JSON.parse(fs.readFileSync(path.join(dir, contribution.path), 'utf8'));
+              for (const key of Object.keys(theme.colors ?? {})) {
+                if (!documented.has(key)) {
+                  warn(`${manifest.name} uses ${key}, which is absent from the current VS Code color reference; review whether it was removed, renamed, or supplied by an extension.`);
+                }
+              }
+            }
+          }
+
+          const allThemeKeys = new Set();
+          for (const entry of dirs) {
+            const dir = path.join('themes', entry.name);
+            const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+            for (const contribution of manifest.contributes?.themes ?? []) {
+              const theme = JSON.parse(fs.readFileSync(path.join(dir, contribution.path), 'utf8'));
+              Object.keys(theme.colors ?? {}).forEach((key) => allThemeKeys.add(key));
+            }
+          }
+          const unassigned = [...documented].filter((key) => !allThemeKeys.has(key));
+          console.log(`Current reference has ${documented.size} color IDs; repository themes define ${allThemeKeys.size}.`);
+          if (unassigned.length) {
+            console.log(`Color IDs not currently assigned by these themes (review when adopting new VS Code colors): ${unassigned.slice(0, 20).join(', ')}${unassigned.length > 20 ? ', …' : ''}`);
+          }
+          console.log(`Drift warnings: ${warnings}.`);
+          fs.writeFileSync(baselinePath, `${JSON.stringify([...documented].sort(), null, 2)}\n`);
+          NODE
+
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: ${{ runner.temp }}/vscode-color-ids.json
+          key: vscode-color-ids-${{ github.run_id }}

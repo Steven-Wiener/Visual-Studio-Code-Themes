@@ -1,0 +1,134 @@
+name: Validate themes
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check package files and JSON formatting
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const fail = (message) => {
+            console.error(`::error::${message}`);
+            process.exitCode = 1;
+          };
+          const themeDirs = fs.readdirSync('themes', { withFileTypes: true })
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => path.join('themes', entry.name))
+            .filter((dir) => fs.existsSync(path.join(dir, 'package.json')) ||
+              fs.readdirSync(dir).some((file) => file.endsWith('.vsix')));
+
+          if (themeDirs.length === 0) fail('No theme packages were found under themes/.');
+
+          for (const dir of themeDirs) {
+            const manifestPath = path.join(dir, 'package.json');
+            const required = ['README.md', 'CHANGELOG.md', 'LICENSE', 'package.json'];
+            for (const file of required) {
+              if (!fs.existsSync(path.join(dir, file))) fail(`${dir} is missing ${file}.`);
+            }
+            if (!fs.existsSync(manifestPath)) continue;
+
+            let manifest;
+            try {
+              const raw = fs.readFileSync(manifestPath, 'utf8');
+              manifest = JSON.parse(raw);
+              if (!raw.endsWith('\n')) fail(`${manifestPath} must end with a newline.`);
+              if (/[^\S\r\n]+$/m.test(raw)) fail(`${manifestPath} has trailing whitespace.`);
+            } catch (error) {
+              fail(`${manifestPath} is not valid JSON: ${error.message}`);
+              continue;
+            }
+
+            for (const field of ['name', 'displayName', 'version', 'publisher', 'description']) {
+              if (typeof manifest[field] !== 'string' || manifest[field].trim() === '') {
+                fail(`${manifestPath} must define ${field}.`);
+              }
+            }
+            if (!manifest.engines?.vscode) fail(`${manifestPath} must define engines.vscode.`);
+            if (!manifest.icon) fail(`${manifestPath} must define an icon.`);
+            else if (!fs.existsSync(path.join(dir, manifest.icon))) fail(`${manifestPath} references missing icon ${manifest.icon}.`);
+
+            const contributedThemes = manifest.contributes?.themes;
+            if (!Array.isArray(contributedThemes) || contributedThemes.length === 0) {
+              fail(`${manifestPath} must contribute at least one color theme.`);
+              continue;
+            }
+
+            for (const contribution of contributedThemes) {
+              const themePath = path.join(dir, contribution.path ?? '');
+              if (!contribution.path || !fs.existsSync(themePath)) {
+                fail(`${manifestPath} references missing theme file ${contribution.path ?? '(empty path)'}.`);
+                continue;
+              }
+              try {
+                const raw = fs.readFileSync(themePath, 'utf8');
+                const theme = JSON.parse(raw);
+                if (!raw.endsWith('\n')) fail(`${themePath} must end with a newline.`);
+                if (/[^\S\r\n]+$/m.test(raw)) fail(`${themePath} has trailing whitespace.`);
+                if (!theme.colors || typeof theme.colors !== 'object' || Array.isArray(theme.colors)) {
+                  fail(`${themePath} must define a colors object.`);
+                }
+                if (!['dark', 'light', 'hc', 'hcLight'].includes(theme.type)) {
+                  fail(`${themePath} must define a recognized theme type.`);
+                }
+                const expectedUiTheme = theme.type === 'light' || theme.type === 'hcLight' ? 'vs' : 'vs-dark';
+                if (contribution.uiTheme !== expectedUiTheme) {
+                  fail(`${manifestPath} has uiTheme ${contribution.uiTheme}; expected ${expectedUiTheme} for ${theme.type}.`);
+                }
+              } catch (error) {
+                fail(`${themePath} is not valid JSON: ${error.message}`);
+              }
+            }
+          }
+          NODE
+
+      - name: Check package manifest formatting
+        run: npx --yes prettier@3 --check 'themes/*/package.json'
+
+      - name: Package every theme
+        shell: bash
+        run: |
+          set -euo pipefail
+          for manifest in themes/*/package.json; do
+            package_dir="$(dirname "$manifest")"
+            package_name="$(node -p "require('./$manifest').name")"
+            (cd "$package_dir" && npx --yes @vscode/vsce package --no-dependencies --out "$RUNNER_TEMP/$package_name.vsix")
+          done
+
+      - name: Record changed VSIX files
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" -- 'themes/**/*.vsix' | while IFS= read -r file; do
+            if [[ -f "$file" ]]; then printf '%s\n' "$file"; fi
+          done > "$RUNNER_TEMP/changed-vsix.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: changed-vsix
+          path: ${{ runner.temp }}/changed-vsix.txt
+          if-no-files-found: error

@@ -1,0 +1,49 @@
+name: Publish changed VSIX files
+
+on:
+  workflow_run:
+    workflows: [Validate themes]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: changed-vsix
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Publish added or updated VSIX files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f changed-vsix.txt ]]; then
+            echo 'The successful validation run did not provide a VSIX change list.' >&2
+            exit 1
+          fi
+          while IFS= read -r vsix; do
+            [[ -z "$vsix" ]] && continue
+            if [[ ! -f "$vsix" ]]; then
+              echo "VSIX file is missing from the validated commit: $vsix" >&2
+              exit 1
+            fi
+            npx --yes @vscode/vsce publish --packagePath "$vsix" --oidc
+          done < changed-vsix.txt
