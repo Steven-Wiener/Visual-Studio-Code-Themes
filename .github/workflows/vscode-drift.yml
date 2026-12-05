@@ -41,7 +41,34 @@ jobs:
           const docsPath = process.argv[3];
           const baselinePath = path.join(process.env.RUNNER_TEMP, 'vscode-color-ids.json');
           const docs = fs.readFileSync(docsPath, 'utf8');
-          const documented = new Set([...docs.matchAll(/- `([A-Za-z][A-Za-z0-9.]+)`/g)].map((match) => match[1]));
+          let section = '';
+          const entries = [];
+          for (const line of docs.split(/\r?\n/)) {
+            const heading = line.match(/^##\s+(.+?)\s*$/);
+            if (heading) {
+              section = heading[1];
+              continue;
+            }
+            const color = line.match(/^\s*[-*]\s+`([A-Za-z][A-Za-z0-9.]+)`:\s*(.*)$/);
+            if (color) entries.push({ id: color[1], description: color[2], section });
+          }
+          const documented = new Set(entries.map((entry) => entry.id));
+          const documentedFallbacks = new Map(entries.flatMap((match) => {
+            const fallback = match.description.match(/\bdefaults? to `?([A-Za-z][A-Za-z0-9.]+)`?/i);
+            return fallback ? [[match.id, fallback[1]]] : [];
+          }));
+          const baseIds = entries.filter((entry) => entry.section === 'Base colors').map((entry) => entry.id);
+          if (!baseIds.length) throw new Error('The current reference has no Base colors section; refusing to skip core coverage checks.');
+          const isCovered = (id, themeKeys) => {
+            const seen = new Set();
+            let current = id;
+            while (current && !seen.has(current)) {
+              if (themeKeys.has(current)) return true;
+              seen.add(current);
+              current = documentedFallbacks.get(current);
+            }
+            return false;
+          };
           const previous = fs.existsSync(baselinePath) ? new Set(JSON.parse(fs.readFileSync(baselinePath, 'utf8'))) : null;
           const dirs = fs.readdirSync('themes', { withFileTypes: true })
             .filter((entry) => entry.isDirectory() && fs.existsSync(path.join('themes', entry.name, 'package.json')));
@@ -86,6 +113,7 @@ jobs:
             }
           }
 
+          const added = previous ? [...documented].filter((key) => !previous.has(key)) : [];
           const themeIssues = [];
           for (const entry of dirs) {
             const dir = path.join('themes', entry.name);
@@ -94,13 +122,15 @@ jobs:
             for (const contribution of manifest.contributes?.themes ?? []) {
               const theme = JSON.parse(fs.readFileSync(path.join(dir, contribution.path), 'utf8'));
               const themeKeys = new Set(Object.keys(theme.colors ?? {}));
-              const unused = [...documented].filter((key) => !themeKeys.has(key)).sort();
-              if (unused.length) {
+              const baseMissing = baseIds.filter((key) => documented.has(key) && !isCovered(key, themeKeys)).sort();
+              const newMissing = added.filter((key) => !isCovered(key, themeKeys)).sort();
+              if (baseMissing.length) {
                 const label = contribution.label ?? path.basename(contribution.path);
-                const sample = unused.slice(0, 12).join(', ');
-                const suffix = unused.length > 12 ? ', …' : '';
-                warn(`${manifest.displayName ?? manifest.name} / ${label} leaves ${unused.length} documented VS Code Color IDs unset. Examples: ${sample}${suffix}`, path.posix.join(dir, contribution.path));
-                variants.push({ label, file: contribution.path, count: unused.length, ids: unused });
+                warn(`${manifest.displayName ?? manifest.name} / ${label} is missing ${baseMissing.length} IDs from the VS Code Base colors section after documented fallbacks: ${baseMissing.join(', ')}.`, path.posix.join(dir, contribution.path));
+              }
+              if (baseMissing.length || newMissing.length) {
+                const label = contribution.label ?? path.basename(contribution.path);
+                variants.push({ label, file: contribution.path, baseMissing, newMissing });
               }
             }
             if (variants.length) {
@@ -152,15 +182,21 @@ jobs:
             const title = `[Theme color drift] ${theme.name}: review unset Color IDs`;
             const sections = theme.variants.map((variant) => [
               `### ${variant.label} (${variant.file})`,
-              `Unset documented Color IDs: ${variant.count}`,
-              '',
-              ...variant.ids.map((id) => `- \`${id}\``),
+              ...(variant.baseMissing.length ? [
+                `Missing base Color IDs: ${variant.baseMissing.length}`,
+                ...variant.baseMissing.map((id) => `- \`${id}\``),
+                '',
+              ] : []),
+              ...(variant.newMissing.length ? [
+                `Newly documented Color IDs not covered by this theme: ${variant.newMissing.length}`,
+                ...variant.newMissing.map((id) => `- \`${id}\``),
+              ] : []),
             ].join('\n'));
             const body = [
               marker,
               `Automated review from the VS Code ${theme.stable} color reference.`,
               '',
-              'These documented Color IDs are not explicitly set by this theme. VS Code supplies defaults for omitted IDs, so review these as optional coverage choices rather than required fixes.',
+              'Review the IDs from the official Base colors section and any newly documented IDs listed below. A child ID counts as covered only when the current VS Code reference explicitly documents a fallback to a color this theme sets; names that merely share a dotted prefix do not imply inheritance.',
               '',
               ...sections,
             ].join('\n');
