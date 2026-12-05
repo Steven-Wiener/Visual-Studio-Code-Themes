@@ -8,7 +8,9 @@
     "name": "Steven Wiener",
     "url": "https://steven-wiener.github.io/"
   },
-  "categories": ["Themes"],
+  "categories": [
+    "Themes"
+  ],
   "icon": "media/icon.png",
   "galleryBanner": {
     "color": "#0D0935",
