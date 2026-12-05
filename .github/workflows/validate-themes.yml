@@ -63,6 +63,14 @@ jobs:
                 fail(`${manifestPath} must define ${field}.`);
               }
             }
+            const ignorePath = path.join(dir, '.vscodeignore');
+            const hasIgnoreRules = fs.existsSync(ignorePath) && fs.readFileSync(ignorePath, 'utf8')
+              .split(/\r?\n/)
+              .some((line) => line.trim() !== '' && !line.trim().startsWith('#'));
+            const hasFilesList = Array.isArray(manifest.files) && manifest.files.length > 0;
+            if (!hasIgnoreRules && !hasFilesList) {
+              fail(`${manifestPath} must define packaged files with a nonempty .vscodeignore or files array.`);
+            }
             if (!manifest.engines?.vscode) fail(`${manifestPath} must define engines.vscode.`);
             if (!manifest.icon) fail(`${manifestPath} must define an icon.`);
             else if (!fs.existsSync(path.join(dir, manifest.icon))) fail(`${manifestPath} references missing icon ${manifest.icon}.`);
