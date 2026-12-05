@@ -1,8 +1,6 @@
 name: VS Code compatibility and color drift
 
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: "23 9 * * 1,4"
