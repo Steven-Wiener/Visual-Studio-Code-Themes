@@ -11,6 +11,10 @@
 | Role | Hex | Usage |
 |------|-----|-------|
 | Background | `#173A2E` | Editor canvas |
+| Foreground | `#e1e1e1` | Primary interface text and icons |
+| Muted | `#656565` | Secondary and de-emphasized text |
+| Error | `#ff5370` | Error messages and invalid states |
+| Widget border | `#3fdf644d` | Find and replace widget border |
 | Keywords | `#ee255a` | Language keywords, control flow |
 | Functions | `#0C92BB` | Function names, method calls |
 | Strings | `#55ed79` | String literals |
@@ -19,7 +23,7 @@
 | Comments | `#656565` | Code comments |
 | Accent | `#ee255a` | UI highlights, cursor, borders |
 
-**Source palette:** #113D37 · #785D14 · #173A2E · #9F9F9F · #d75d56 · #0C92BB · #653BD8 · #B0B0B0 · #55ed79 · #ee255a
+**Source palette:** #113D37 · #785D14 · #173A2E · #9F9F9F · #d75d56 · #0C92BB · #653BD8 · #B0B0B0 · #55ed79 · #ee255a · #e1e1e1 · #656565 · #ff5370 · #3fdf644d
 
 ## Feedback
 

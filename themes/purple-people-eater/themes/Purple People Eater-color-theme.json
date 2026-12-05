@@ -2,6 +2,11 @@
   "$schema": "vscode://schemas/color-theme",
   "type": "dark",
   "colors": {
+    "descriptionForeground": "#65375a",
+    "disabledForeground": "#65375a",
+    "errorForeground": "#ff5370",
+    "icon.foreground": "#fe53bb",
+    "widget.border": "#b700ff4d",
     "editor.background": "#0d0935",
     "editor.foreground": "#fe53bb",
     "editorCursor.foreground": "#08f7fe",
