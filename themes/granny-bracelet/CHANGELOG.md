@@ -3,6 +3,7 @@
 ## 0.0.4
 
 - Added the Warm Linen, Cool Mist, and Soft Sage light variants.
+- Incorporated WCAG 2.2 AA guidance in original Dark variant.
 
 ## 0.0.3
 
