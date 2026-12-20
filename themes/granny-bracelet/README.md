@@ -2,9 +2,25 @@
 
 > Inspired by a pretty garment
 
-<p align="center">
-  <img alt="Theme Preview" src="https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/main/themes/granny-bracelet/media/preview.png">
-</p>
+
+
+## Previews
+
+### Granny Bracelet Dark
+
+![Granny Bracelet Dark preview](https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/refs/heads/main/themes/granny-bracelet/media/preview-dark.png)
+
+### Granny Bracelet Warm Linen
+
+![Granny Bracelet Warm Linen preview](https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/refs/heads/main/themes/granny-bracelet/media/preview-light-linen.png)
+
+### Granny Bracelet Cool Mist
+
+![Granny Bracelet Cool Mist preview](https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/refs/heads/main/themes/granny-bracelet/media/preview-light-mist.png)
+
+### Granny Bracelet Soft Sage
+
+![Granny Bracelet Soft Sage preview](https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/refs/heads/main/themes/granny-bracelet/media/preview-light-sage.png)
 
 ## Color Palette
 
@@ -25,14 +41,39 @@
 
 **Source palette:** #113D37 · #785D14 · #173A2E · #9F9F9F · #d75d56 · #0C92BB · #653BD8 · #B0B0B0 · #55ed79 · #ee255a · #e1e1e1 · #656565 · #ff5370 · #3fdf644d
 
+
+
 ## Feedback
 
 [Open an issue](https://github.com/Steven-Wiener/Visual-Studio-Code-Themes/issues) for bugs or suggestions.
+
+
 
 ## Support
 
 If you enjoy this theme, consider [buying me a beer](https://account.venmo.com/u/Steven-Wiener-1)! 🍺
 
+
+
 ## License
 
 MIT © Steven Wiener
+
+
+## Previews
+
+### Granny Bracelet Dark
+
+![Granny Bracelet Dark preview](https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/refs/heads/main/themes/granny-bracelet/media/preview.png)
+
+### Granny Bracelet Warm Linen
+
+![Granny Bracelet Warm Linen preview](https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/refs/heads/main/themes/granny-bracelet/media/preview-light-linen.png)
+
+### Granny Bracelet Cool Mist
+
+![Granny Bracelet Cool Mist preview](https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/refs/heads/main/themes/granny-bracelet/media/preview-light-mist.png)
+
+### Granny Bracelet Soft Sage
+
+![Granny Bracelet Soft Sage preview](https://raw.githubusercontent.com/Steven-Wiener/Visual-Studio-Code-Themes/refs/heads/main/themes/granny-bracelet/media/preview-light-sage.png)

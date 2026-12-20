@@ -1,7 +1,7 @@
 {
   "name": "granny-bracelet",
   "displayName": "Granny Bracelet",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "publisher": "Steven-Wiener",
   "description": "Inspired by a pretty garment",
   "author": {
@@ -23,9 +23,24 @@
   "contributes": {
     "themes": [
       {
-        "label": "Granny Bracelet",
+        "label": "Granny Bracelet (Dark)",
         "uiTheme": "vs-dark",
-        "path": "./themes/Granny Bracelet-color-theme.json"
+        "path": "./themes/granny-bracelet-dark-color-theme.json"
+      },
+      {
+        "label": "Granny Bracelet (Warm Linen)",
+        "uiTheme": "vs",
+        "path": "./themes/granny-bracelet-light-linen-color-theme.json"
+      },
+      {
+        "label": "Granny Bracelet (Cool Mist)",
+        "uiTheme": "vs",
+        "path": "./themes/granny-bracelet-light-mist-color-theme.json"
+      },
+      {
+        "label": "Granny Bracelet (Soft Sage)",
+        "uiTheme": "vs",
+        "path": "./themes/granny-bracelet-light-sage-color-theme.json"
       }
     ]
   },
@@ -34,7 +49,8 @@
     "dark-theme",
     "gold",
     "green",
-    "vscode-theme"
+    "vscode-theme",
+    "light-theme"
   ],
   "license": "MIT",
   "bugs": {
